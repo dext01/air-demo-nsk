@@ -87,6 +87,7 @@ if($('#estimate')){
  }
 }
 document.addEventListener('submit',async event=>{
+ if(event.target.matches('.quickair'))return
  event.preventDefault()
  const f=event.target,admin=!!f.dataset.action,button=f.querySelector('button')
  if(['delete','erase'].includes(f.dataset.action)&&!confirm('Удалить публикацию?'))return
