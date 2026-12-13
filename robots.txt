@@ -1,0 +1,3 @@
+User-agent: *
+Allow: /
+Sitemap: https://rovno22.ru/sitemap.xml

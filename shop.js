@@ -21,7 +21,7 @@ function showSelection(){
  if(!$('#selection'))return
  const fav=location.pathname.endsWith('/favorites/'),items=all.filter(m=>groups[fav?'save':'compare'].has(m.id))
  const row=(key,fn)=>'<tr><th>'+key+'</th>'+items.map(m=>'<td>'+fn(m)+'</td>').join('')+'</tr>'
- $('#selection').innerHTML=!items.length?'<p>Здесь пока пусто. <a href="/air-demo-nsk/catalog">Выбрать кондиционер</a></p>':fav?'<div class="cards">'+items.map(m=>m.html).join('')+'</div>':'<div class="table"><table>'+row('Модель',m=>'<a href="/air-demo-nsk/product/'+m.id+'">'+esc(m.name)+'</a>')+row('Площадь',m=>m.area+' м²')+row('Мощность',m=>m.kw+' кВт')+row('Шум',m=>m.noise?m.noise+' дБ':'Нет данных')+row('Инвертор',m=>m.inv?'Да':'Нет')+row('С монтажом',m=>fmt(m.price+m.prices[0][2]))+row('',m=>'<button data-compare="'+m.id+'">Убрать</button>')+'</table></div>'
+ $('#selection').innerHTML=!items.length?'<p>Здесь пока пусто. <a href="/catalog">Выбрать кондиционер</a></p>':fav?'<div class="cards">'+items.map(m=>m.html).join('')+'</div>':'<div class="table"><table>'+row('Модель',m=>'<a href="/product/'+m.id+'">'+esc(m.name)+'</a>')+row('Площадь',m=>m.area+' м²')+row('Мощность',m=>m.kw+' кВт')+row('Шум',m=>m.noise?m.noise+' дБ':'Нет данных')+row('Инвертор',m=>m.inv?'Да':'Нет')+row('С монтажом',m=>fmt(m.price+m.prices[0][2]))+row('',m=>'<button data-compare="'+m.id+'">Убрать</button>')+'</table></div>'
 }
 function draw(){
  if(!$('#cart'))return
@@ -30,8 +30,8 @@ function draw(){
  const m=find(x.id)
  x.price=m.price+m.prices[x.k][x.len-1]
  sum+=x.qty*x.price
- return '<div class="row"><div><a href="/air-demo-nsk/product/'+m.id+'">'+esc(m.name)+'</a><small>'+modes[x.k]+(x.k<2?' · '+x.len+' м':'')+'</small></div><div class="tools"><button aria-label="Меньше" data-minus="'+i+'">−</button>'+x.qty+'<button aria-label="Больше" data-plus="'+i+'">+</button><strong>'+fmt(x.price*x.qty)+'</strong><button data-del="'+i+'">Удалить</button></div></div>'
- }).join('')+(cart.length?'<h2>Итого от '+fmt(sum)+'</h2><p>Согласуем наличие, доставку и итоговую цену до оплаты.</p>':'<p>Корзина пуста. <a href="/air-demo-nsk/catalog">К моделям</a></p>')
+ return '<div class="row"><div><a href="/product/'+m.id+'">'+esc(m.name)+'</a><small>'+modes[x.k]+(x.k<2?' · '+x.len+' м':'')+'</small></div><div class="tools"><button aria-label="Меньше" data-minus="'+i+'">−</button>'+x.qty+'<button aria-label="Больше" data-plus="'+i+'">+</button><strong>'+fmt(x.price*x.qty)+'</strong><button data-del="'+i+'">Удалить</button></div></div>'
+ }).join('')+(cart.length?'<h2>Итого от '+fmt(sum)+'</h2><p>Согласуем наличие, доставку и итоговую цену до оплаты.</p>':'<p>Корзина пуста. <a href="/catalog">К моделям</a></p>')
  $('#checkout').hidden=!cart.length
  const msg=cart.map(x=>find(x.id).name+' × '+x.qty+' '+modes[x.k]+(x.k<2?' '+x.len+' м':'')).join(', ')
  $('#alternate').innerHTML='<a class="sms" href="sms:+79069941608'+(/iPhone|iPad/.test(navigator.userAgent)?'&':'?')+'body='+encodeURIComponent('Здравствуйте! Прошу подтвердить заказ: '+msg)+'">Заказать по SMS</a>'
@@ -57,7 +57,7 @@ let area=20
 function suggest(){
  const list=all.filter(m=>m.stock!==0&&m.area>=area&&(!$('#inv').checked||m.inv)).sort((a,b)=>(a.price+a.prices[0][2])-(b.price+b.prices[0][2]))
  document.querySelectorAll('[data-size]').forEach(b=>b.setAttribute('aria-pressed',+b.dataset.size===area))
- $('#suggest').innerHTML=list.slice(0,3).map(m=>m.html).join('')||'<a href="/air-demo-nsk/contact">Подобрать с мастером</a>'
+ $('#suggest').innerHTML=list.slice(0,3).map(m=>m.html).join('')||'<a href="/contact">Подобрать с мастером</a>'
  update()
 }
 if($('#sizes')){$('#inv').onchange=suggest;suggest()}
@@ -83,7 +83,7 @@ if($('#estimate')){
  $('#add').onclick=()=>{
  const x=calc(),old=cart.find(y=>y.id===x.id&&y.k===x.k&&y.len===x.len)
  if(cart.length>=30||old?.qty>=20||m.stock!==null&&cart.filter(t=>t.id===m.id).reduce((a,t)=>a+t.qty,0)>=m.stock){$('#added').textContent='Достигнут предел количества. Уточните наличие у мастера.';return}
- old?old.qty++:cart.push(x);saveCart();location.assign('/air-demo-nsk/cart/')
+ old?old.qty++:cart.push(x);saveCart();location.assign('/cart/')
  }
 }
 document.addEventListener('submit',async event=>{
@@ -120,7 +120,7 @@ document.addEventListener('submit',async event=>{
  if(admin){location.reload();return}
  const response=await r.json()
  if(data.kind==='order'){cart.length=0;saveCart()}
- $('main').innerHTML='<h1>Заявка № '+Number(response.id)+' принята</h1><p>Свяжемся с вами, чтобы уточнить детали.</p><a href="/air-demo-nsk/">На главную</a>'
+ $('main').innerHTML='<h1>Заявка № '+Number(response.id)+' принята</h1><p>Свяжемся с вами, чтобы уточнить детали.</p><a href="/">На главную</a>'
  }catch(err){if(admin)alert(err.message);else f.querySelector('[role=status]').textContent=err.message}finally{button.disabled=false}
 })
 draw();showSelection();update()
@@ -280,4 +280,4 @@ function fallbackViewer(){
  canvas.onlostpointercapture=canvas.onpointerup=canvas.onpointercancel=()=>drag=null
  canvas.onkeydown=e=>{if(e.key==='Escape')choose(-1);if(e.key.startsWith('Arrow')){e.preventDefault();cancelAnimationFrame(frame);yaw+=({ArrowLeft:-.2,ArrowRight:.2}[e.key]||0);pitch+=({ArrowUp:.2,ArrowDown:-.2}[e.key]||0);draw(1)}}
 }
-if($('.pins'))import('/air-demo-nsk/parts.js').then(m=>m.mount()).catch(fallbackViewer)
+if($('.pins'))import('/parts.js').then(m=>m.mount()).catch(fallbackViewer)
