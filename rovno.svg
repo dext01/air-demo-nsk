@@ -1,8 +1,7 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 350 350" width="350" height="350">
-  <circle cx="175" cy="175" r="175" fill="#041740"/>
-  <g fill="white">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="36 70 284 205" width="284" height="205">
+  <g fill="#034ec3">
     <path id="two" d="M63 153l5-27q6-32 41-32h20q35 0 29 36l-4 21q-3 17-22 32l-29 24q-8 6-9 18h49l-7 39H43l6-39q3-20 19-34l41-33q7-5 8-13l2-12q3-18-5-18-8 0-9 10l-4 18Z"/>
     <use href="#two" x="102"/>
   </g>
-  <circle cx="286" cy="99" r="19" fill="none" stroke="#00d6ff" stroke-width="14"/>
+  <circle cx="286" cy="99" r="19" fill="none" stroke="#034ec3" stroke-width="14"/>
 </svg>

@@ -11,9 +11,9 @@ header{background:#fff;border:none}
 .sky .geo{font-size:14px;letter-spacing:.08em;text-transform:uppercase}
 .sky h1,.heading h2,.mechanicText h2,.homeinfo h2,main>h1{font-family:Poster,Golos,sans-serif;font-weight:700;text-transform:uppercase;letter-spacing:-.04em}
 .sky h1{font-size:clamp(88px,10.5vw,166px);line-height:1;margin:24px 0 34px;letter-spacing:-.052em}
-.headA,.headB{display:block;width:fit-content}
-.headB{display:flex;align-items:center;margin-left:.28em;gap:.14em}
- .headB img{width:1.16em;height:auto;margin-top:.13em}
+.sky h1{white-space:nowrap;color:#fff}
+.headA,.headB{display:inline-block}
+.headB span{display:inline-block;vertical-align:top;font-size:.68em;margin:.06em 0 0 .045em}
 .sky p{font-size:clamp(16px,1.36vw,21px);line-height:1.4;margin:0;color:white;letter-spacing:-.015em}
 .sky .actions{margin-top:24px}
 .sky .actions .btn{background:var(--flare);color:#091c37;border-radius:3px;padding:16px 20px;font-weight:650}
@@ -52,7 +52,10 @@ header{background:#fff;border:none}
 .homeinfo{margin-top:20px;border:none}
 .homeinfo h2{font-size:clamp(34px,3.4vw,54px)}
 footer{background:var(--ink)}
-footer .logo img,.headB img{border-radius:50%;box-shadow:0 0 0 1.5px #00d6ff}
+.logo{font:700 28px/1.15 Poster,Golos,sans-serif;letter-spacing:-.035em;white-space:nowrap;text-transform:uppercase}
+header .logo{color:var(--blue)}
+@media(max-width:620px){.top .logo{font-size:20px}}
+@media(max-width:380px){.top .logo{font-size:18px}}
 @media(min-width:761px) and (max-width:1050px){
 .sky h1{font-size:10vw}.skycopy{max-width:55%}
 .sky:before{background:linear-gradient(90deg,#023985d9 22%,transparent 72%)}
@@ -146,8 +149,7 @@ footer .logo img,.headB img{border-radius:50%;box-shadow:0 0 0 1.5px #00d6ff}
 .bigcall .phone{display:inline-block;font-size:clamp(22px,3vw,44px);color:var(--blue);margin-top:24px;letter-spacing:-.04em}
 .sky .inside>img{width:100%;height:100%;object-fit:cover;object-position:50% 30%}
 .sky .rig{object-position:85% 30%}
-.sky .headB{margin-left:0}
-.sky h1{font-size:clamp(74px,9.5vw,140px)}
+.sky h1{font-size:min(9.5vw,134px)}
 .sky .inside{left:48%}
 .directory,.legal{display:grid;gap:24px;padding-block:36px}
 .directory{grid-template-columns:2fr 1fr 1fr 1.3fr}
@@ -219,7 +221,7 @@ dialog img{width:100%;max-height:70vh;object-fit:contain}
 .partbar button{color:white;font-size:14px;padding:6px 0}
 .partbar button:first-child{color:#ff9355}
 @media(max-width:760px){.machine.zoomed{margin-bottom:76px}.sky .inside{width:100%;left:0}.sky .inside img{position:absolute;inset:0}}
-.pic1{background:url(/manager.webp?v=06) center/cover}
+.pic1{background:url(/manager.webp?v=07) center/cover}
 .machine.zoomed .partbar{gap:5px;align-items:center}
 .partbar button{padding:9px;font-size:13px}
 .partbar button[aria-pressed=true]{background:#164179;border-radius:5px}
