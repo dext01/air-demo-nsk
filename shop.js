@@ -187,18 +187,84 @@ if($('.pins')){
  $('.pins').hidden=false
 }
 
-const detailImage=$('.bigpic img')
-if(detailImage){
- const open=document.createElement('button'),viewer=document.createElement('dialog'),close=document.createElement('button')
- open.textContent='Увеличить фото ↗'
- close.textContent='Закрыть ×'
- viewer.append(close,detailImage.cloneNode())
+const gallery=$('.rv-gallery')
+if(gallery){
+ const main=gallery.querySelector('.bigpic'), img=main.querySelector('img'), name=img.alt
+ const views=Array.from(gallery.querySelectorAll('[data-view]'))
+ const viewer=document.createElement('dialog')
+ viewer.className='rv-viewer'
+ viewer.setAttribute('aria-label',name)
+ viewer.innerHTML='<button type="button" class="rv-dismiss">Закрыть ×</button><img alt=""><div><button type="button" aria-label="Предыдущее фото">Назад</button><span aria-live="polite"></span><button type="button" aria-label="Следующее фото">Далее</button></div>'
  document.body.append(viewer)
- detailImage.parentElement.after(open)
- open.onclick=detailImage.onclick=()=>viewer.showModal()
- viewer.onclick=()=>viewer.close()
+ const large=viewer.querySelector('img'),[close,prev,next]=viewer.querySelectorAll('button')
+ let current=0
+ function select(i){
+  current=(i+views.length)%views.length
+  const item=views[current], label=item.textContent
+  views.forEach(v=>v.setAttribute('aria-pressed',String(item===v)))
+  img.src=main.href=large.src=item.querySelector('img').src
+  img.alt=large.alt=name+' — '+label
+  viewer.querySelector('span').textContent=label+' · '+(current+1)+' / '+views.length
+ }
+ views.forEach((v,i)=>v.onclick=()=>select(i))
+ main.onclick=e=>{
+  if(!viewer.showModal||e.ctrlKey||e.metaKey)return
+  e.preventDefault()
+  select(current)
+  viewer.showModal()
+ }
+ close.onclick=()=>viewer.close()
+ viewer.onclick=e=>{if(e.target===viewer)viewer.close()}
+ prev.onclick=()=>select(current-1)
+ next.onclick=()=>select(current+1)
+ for(const target of [viewer,gallery]){
+  target.addEventListener('keydown',e=>{
+   if(!['ArrowLeft','ArrowRight'].includes(e.key))return
+   e.preventDefault()
+   select(current+(e.key==='ArrowLeft'?-1:1))
+   if(target===gallery)views[current].focus()
+  })
+  let point
+  target.addEventListener('touchstart',e=>{point=e.touches.length===1?e.touches[0]:null},{passive:true})
+  target.addEventListener('touchend',e=>{
+   if(!point||e.touches.length)return
+   const t=e.changedTouches[0],dx=t.clientX-point.clientX,dy=t.clientY-point.clientY
+   if(Math.abs(dx)>45&&Math.abs(dx)>Math.abs(dy)*1.5)select(current+(dx<0?1:-1))
+   point=null
+  },{passive:true})
+ }
 }
 
+const directory=$('footer .directory'),quickLinks=$('footer .airlinks')
+if(directory&&quickLinks){
+ const small=matchMedia('(max-width:760px)')
+ const groups=Array.from(directory.children), links=Array.from(quickLinks.children)
+ const compact=document.createElement('div')
+ compact.className='rv-foot'
+ function arrange(){
+  if(!small.matches){
+   compact.remove()
+   quickLinks.hidden=false
+   for(const group of groups)group.hidden=false
+   return
+  }
+  if(compact.isConnected)return
+  compact.replaceChildren()
+  const section=(title,items)=>{
+   const el=document.createElement('details'),head=document.createElement('summary')
+   head.textContent=title
+   el.append(head,...items.map(a=>a.cloneNode(true)))
+   compact.append(el)
+  }
+  section('Кондиционеры',[...groups[1].querySelectorAll('a'),...links.slice(4)])
+  section('Бренды',links.slice(0,3))
+  section('Компания',[...groups[2].querySelectorAll('a'),links[3]])
+  groups[1].hidden=groups[2].hidden=quickLinks.hidden=true
+  groups[3].before(compact)
+ }
+ arrange()
+ small.addEventListener('change',arrange)
+}
 function fallbackViewer(){
  const host=$('.machine'), canvas=document.createElement('canvas'),ctx=canvas.getContext('2d')
  canvas.width=1200;canvas.height=600;canvas.tabIndex=0
