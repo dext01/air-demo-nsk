@@ -222,6 +222,7 @@ function channels(rows) {
     try {
       await navigator.clipboard.writeText(msg);
       state.textContent = "Смета скопирована. Вставьте её в сообщение мастеру.";
+      recordGoal("click_copy");
     } catch {
       box.querySelector("details").open = true;
       field.focus();
@@ -475,8 +476,10 @@ if ($("#estimate")) {
           }
           old ? old.qty++ : rows.push(x);
         })
-      )
+      ) {
+        await recordCartAddition(x);
         location.assign("/cart/");
+      }
     } finally {
       $("#add").disabled = false;
     }
@@ -497,15 +500,35 @@ if (scenes) {
   const texts = [...document.querySelectorAll(".captions p")];
   let active = 0;
   scenes.hidden = false;
+  function prepare(shot) {
+    const template = shot.querySelector("template");
+    if (template) template.replaceWith(template.content);
+    return shot.querySelector("img") || shot;
+  }
   function pick(i) {
     active = i;
+    const image = prepare(shots[i]);
+    if (i !== 0 && !image.complete) {
+      image.fetchPriority = "high";
+      image.onload = () => {
+        if (active === i) pick(i);
+      };
+      return;
+    }
+    if (i !== 0 && !image.naturalWidth) return;
     buttons.forEach((b, j) => {
       b.setAttribute("aria-pressed", i === j);
       for (const el of [shots[j], texts[j]])
         el.setAttribute("aria-hidden", i !== j);
     });
   }
-  buttons.forEach((b, i) => (b.onclick = () => pick(i)));
+  buttons.forEach((button, i) => {
+    button.onclick = () => pick(i);
+    button.onpointerenter = button.onfocus = () => prepare(shots[i]);
+  });
+  window.addEventListener("load", () => {
+    if (!navigator.connection?.saveData) shots.forEach(prepare);
+  }, { once: true });
   document.addEventListener("visibilitychange", () => pick(active));
   pick(0);
 }
@@ -828,79 +851,154 @@ if ($(".pins")) {
   } else start();
 }
 
-// Leave disabled until a verified counter is configured by the owner.
-function offerAnalytics(id) {
-  if (!Number.isSafeInteger(id) || id <= 0) return;
-  const consent = () => {
-    try {
-      return localStorage.getItem("r22-analytics");
-    } catch {
-      return null;
-    }
-  };
-  const change = (value) => {
-    try {
-      localStorage.setItem("r22-analytics", value);
-    } catch {
-      return;
-    }
-    location.reload();
-  };
-  if (location.pathname.startsWith("/privacy/")) {
-    const block = document.createElement("section");
-    block.innerHTML =
-      '<h2>Статистика сайта</h2><p>По вашему выбору Яндекс Метрика получает адрес страницы без параметров поиска и события нажатий. Вебвизор отключён. Ваш выбор хранится в браузере.</p><button id="tracking"></button>';
-    $("main").append(block);
-    $("#tracking").textContent =
-      consent() === "yes" ? "Отключить статистику" : "Разрешить статистику";
-    $("#tracking").onclick = () => change(consent() === "yes" ? "no" : "yes");
+const metrikaId = 115096365;
+const googleId = "G-SPZFN5QLG4";
+const consentKey = "r22-analytics";
+function analyticsChoice() {
+  try {
+    return localStorage.getItem(consentKey);
+  } catch {
+    return null;
   }
-  if (!consent()) {
-    const choice = document.createElement("aside");
-    choice.id = "privacyChoice";
-    choice.innerHTML =
-      'Разрешить Яндекс Метрике собирать статистику посещений и нажатий без записи экрана? <a href="/privacy/">Подробнее</a><div><button>Разрешить</button><button>Отказаться</button></div>';
-    const [ok, no] = choice.querySelectorAll("button");
-    ok.onclick = () => change("yes");
-    no.onclick = () => change("no");
-    document.body.append(choice);
-    return;
-  }
-  if (consent() !== "yes") return;
+}
+function loadTag(src) {
   const tag = document.createElement("script");
+  tag.src = src;
+  tag.async = true;
+  tag.referrerPolicy = "no-referrer";
+  document.head.append(tag);
+}
+function recordGoal(event) {
+  if (analyticsChoice() !== "yes") return;
+  window.ym?.(metrikaId, "reachGoal", event);
+  window.gtag?.("event", event);
+}
+async function recordCartAddition(item) {
+  if (analyticsChoice() !== "yes") return;
+  const model = find(item.id);
+  const price = amount(item);
+  // Allow a short flush before navigation, even if a tag is blocked.
+  const yandex = new Promise((done) => {
+    window.ym(metrikaId, "reachGoal", "click_cart", {}, done);
+  });
+  const google = new Promise((done) => {
+    window.gtag("event", "add_to_cart", {
+      currency: "RUB",
+      value: price,
+      items: [
+        {
+          item_id: model.sku,
+          item_name: model.name,
+          item_brand: model.brand,
+          item_variant: variant(item),
+          quantity: 1,
+          price,
+        },
+      ],
+      event_callback: done,
+    });
+  });
+  await Promise.race([
+    Promise.allSettled([yandex, google]),
+    new Promise((done) => setTimeout(done, 350)),
+  ]);
+}
+function startAnalytics() {
+  // Search terms and estimate links can contain private information.
+  const url = location.origin + location.pathname;
+  const source = document.referrer ? new URL(document.referrer) : null;
+  const referrer = source && /^https?:$/.test(source.protocol)
+    ? source.origin + (source.origin === location.origin ? source.pathname : "/")
+    : "";
   window.ym =
     window.ym ||
     function () {
       (window.ym.a = window.ym.a || []).push(arguments);
     };
   window.ym.l = Date.now();
-  tag.src = "https://mc.yandex.ru/metrika/tag.js";
-  tag.async = true;
-  tag.referrerPolicy = "no-referrer";
-  document.head.append(tag);
-  window.ym(id, "init", {
+  loadTag("https://mc.yandex.ru/metrika/tag.js");
+  window.ym(metrikaId, "init", {
     defer: true,
     clickmap: false,
     trackLinks: false,
     webvisor: false,
-    sendTitle: false,
+    url,
+    referrer,
   });
-  window.ym(id, "hit", location.origin + location.pathname, { referer: "" });
+  window.ym(metrikaId, "hit", url, { referer: referrer });
+
+  window.dataLayer = window.dataLayer || [];
+  window.gtag = function () {
+    window.dataLayer.push(arguments);
+  };
+  window.gtag("js", new Date());
+  window.gtag("config", googleId, {
+    page_location: url,
+    page_referrer: referrer,
+    allow_google_signals: false,
+    allow_ad_personalization_signals: false,
+  });
+  loadTag("https://www.googletagmanager.com/gtag/js?id=" + googleId);
+
+  const contactGoals = {
+    "tel:": "click_phone",
+    "sms:": "click_sms",
+    "mailto:": "click_email",
+  };
   document.addEventListener("click", (e) => {
-    const target = e.target.closest("a,button");
-    if (!target || consent() !== "yes") return;
-    const event = target.matches('a[href^="tel:"]')
-      ? "click_phone"
-      : target.matches('a[href^="sms:"]')
-        ? "click_sms"
-        : target.matches('a[href^="mailto:"]')
-          ? "click_email"
-          : target.matches("[data-copy]")
-            ? "click_copy"
-            : target.matches("#add")
-              ? "click_cart"
-              : "";
-    if (event) window.ym(id, "reachGoal", event);
+    const link = e.target.closest("a[href]");
+    if (link && contactGoals[link.protocol]) recordGoal(contactGoals[link.protocol]);
   });
 }
-offerAnalytics(0);
+function offerAnalytics() {
+  let choice = analyticsChoice();
+  const toggle = $("#tracking");
+  function showChoice() {
+    if (!toggle) return;
+    toggle.hidden = false;
+    toggle.textContent =
+      choice === "yes" ? "Отключить статистику" : "Разрешить статистику";
+  }
+  function updateChoice(value) {
+    try {
+      localStorage.setItem(consentKey, value);
+    } catch {
+      if (value === "yes") {
+        alert("Чтобы разрешить статистику, включите хранение данных сайта.");
+        return;
+      }
+    }
+    if (choice === "yes") {
+      location.reload();
+      return;
+    }
+    choice = value;
+    $("#privacyChoice")?.remove();
+    if (choice === "yes") startAnalytics();
+    showChoice();
+  }
+  if (toggle) {
+    showChoice();
+    toggle.onclick = () => updateChoice(choice === "yes" ? "no" : "yes");
+  }
+  if (choice === "yes") startAnalytics();
+  if (!choice && !toggle) {
+    const banner = document.createElement("aside");
+    banner.id = "privacyChoice";
+    banner.setAttribute("aria-label", "Статистика сайта");
+    banner.innerHTML =
+      'Разрешить Яндекс Метрике и Google Аналитике использовать cookie для статистики посещений и действий? <a href="/privacy/#statistics">Подробнее</a><div><button>Разрешить</button><button>Отказаться</button></div>';
+    const [ok, no] = banner.querySelectorAll("button");
+    ok.onclick = () => updateChoice("yes");
+    no.onclick = () => updateChoice("no");
+    document.body.append(banner);
+  }
+  window.addEventListener("storage", (e) => {
+    if ((!e.key || e.key === consentKey) && analyticsChoice() !== choice)
+      location.reload();
+  });
+  window.addEventListener("pageshow", (e) => {
+    if (e.persisted && analyticsChoice() !== choice) location.reload();
+  });
+}
+offerAnalytics();

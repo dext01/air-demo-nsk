@@ -554,25 +554,53 @@ button:disabled {
 #privacyChoice {
   position: fixed;
   z-index: 50;
-  bottom: 86px;
+  bottom: max(16px, env(safe-area-inset-bottom));
   right: 16px;
   left: 16px;
   max-width: 560px;
+  max-height: 60vh;
+  overflow-y: auto;
+  color: #112540;
+  font: 15px/1.4 Golos, Arial, sans-serif;
   padding: 16px 20px;
   background: white;
   box-shadow: 0 4px 28px #092f6930;
   border: 1px solid #acc6e1;
   border-radius: 12px;
 }
+#privacyChoice a {
+  text-decoration: underline;
+  color: var(--blue);
+}
+#privacyChoice div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 10px;
+}
 #privacyChoice button,
 #tracking {
   padding: 10px 12px;
   min-height: 44px;
-}
-#privacyChoice button {
-  margin: 4px 6px 0 0;
   border: 1px solid var(--blue);
   border-radius: 6px;
+  color: var(--blue);
+}
+#privacyChoice button:hover,
+#tracking:hover {
+  background: #edf5ff;
+}
+@media (max-width: 760px) {
+  #privacyChoice {
+    bottom: calc(76px + env(safe-area-inset-bottom));
+    padding: 12px;
+    font-size: 14px;
+  }
+}
+@media print {
+  #privacyChoice {
+    display: none;
+  }
 }
 
 .top .basket {
