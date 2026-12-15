@@ -10,6 +10,7 @@ const modes = [
   "Монтаж в два этапа",
   "Только техника",
   "Готовая трасса",
+  "Подробная смета по работам",
 ];
 const isApple =
   /iPhone|iPad|iPod/.test(navigator.userAgent) ||
@@ -41,7 +42,153 @@ function store(key, value) {
     return false;
   }
 }
-const keyOf = (x) => [x.id, x.k, x.k < 2 ? x.len : 3].join("-");
+// Version 1. Quantities are per system, access and delivery are per order.
+// Each detail row stores quantity, materials rate and labour rate in roubles.
+const fittingRates = [
+  ["Монтаж внутреннего блока", "шт.", 1, 0, 6000],
+  ["Межблочная трасса", "м", 3, 1500, 1400],
+  ["Штроба для трассы", "м", 0, 0, 1800],
+  ["Дренажная трасса", "м", 0, 150, 250],
+  ["Штроба для дренажа", "м", 0, 0, 750],
+  ["Сифон с гидрозатвором и тройник", "шт.", 0, 2700, 800],
+  ["Крепёж и расходные материалы", "компл.", 1, 3500, 0],
+];
+const callRates = [
+  ["Работа промышленного альпиниста", "усл.", 0, 0, 20000],
+  ["Доставка и подъём", "усл.", 0, 0, 5500],
+];
+const defaultVolumes = (rates) => rates.map((r) => r[2]);
+const pricedRows = (rates, vols = defaultVolumes(rates)) =>
+  rates.map((r,i) => [vols[i], r[3], r[4]]);
+const validVolumes = (rates, vols) => Array.isArray(vols) &&
+  vols.length === rates.length && rates.every((row,i) => {
+    const value = vols[i];
+    return Number.isFinite(value) && value >= 0 &&
+      (row[1] === "м" ? value <= 100 && Number.isInteger(value*10) :
+       Number.isInteger(value) && value <= (row[1] === "шт." && i === 5 ? 10 : 1));
+  });
+const itemCost = ([qty, material, labour]) =>
+  Math.round(Number(qty) * (Number(material) + Number(labour)));
+const breakdownCost = (items) => items.reduce((sum, row) => sum + itemCost(row), 0);
+function detailText(rates, items, count=1) {
+  return items.flatMap(([q,m,w],i) => Number(q) ? [
+    rates[i][0] + " · " + Number((q*count).toFixed(1)).toLocaleString("ru-RU") +
+    " " + rates[i][1] + " × " + (Number(m)+Number(w)).toLocaleString("ru-RU") +
+    " ₽ = " + (itemCost([q,m,w])*count).toLocaleString("ru-RU") + " ₽"
+  ] : []);
+}
+
+// Only install the detailed estimate UI on a product page or the cart.
+const isDetailed = x => x.k === 4;
+const orderVolumes = rows => callRates.map((_,i) =>
+  Number(rows.some(x => isDetailed(x) && x.calls[i] === 1)));
+const orderCharge = rows => breakdownCost(pricedRows(callRates, orderVolumes(rows)));
+const fullAmount = rows => rows.reduce((sum,x) => sum + amount(x), orderCharge(rows));
+const decimal = n => n.toLocaleString("ru-RU");
+function detailFields(rates, key, defaults) {
+  return rates.map(([label,unit,initial,m,w],i) => {
+    const caption = label + " <small>" + fmt(m+w) + (unit==="м" ? " за м" : "") +
+      (m && w ? " · материалы " + fmt(m) + " и работа " + fmt(w) : "") + "</small>";
+    const check = unit !== "м" && i !== 5;
+    const attr = ' data-volume="'+key+'" data-index="'+i+'"';
+    const field = check
+      ? '<input type="checkbox"'+attr+(defaults[i] ? " checked" : "")+'>'
+      : '<input type="number" required min="0" max="'+(unit==="м"?100:10)+
+        '" step="'+(unit==="м"?"0.1":"1")+'" inputmode="'+(unit==="м"?"decimal":"numeric")+
+        '" value="'+defaults[i]+'"'+attr+'>';
+    return '<label class="r22-field"><span>'+caption+'</span><span class="r22-unit">'+field+
+      (check ? "" : " "+unit)+'</span></label>';
+  }).join("");
+}
+function readVolumes(box,key) {
+  return Array.from(box.querySelectorAll('[data-volume="'+key+'"]'),
+    input => input.type === "checkbox" ? Number(input.checked) : input.valueAsNumber);
+}
+function breakdownLines(x) {
+  return isDetailed(x) ? detailText(fittingRates, pricedRows(fittingRates,x.vols), x.qty) : [];
+}
+function issueDetails(rows) {
+  return detailText(callRates, pricedRows(callRates, orderVolumes(rows)));
+}
+function receiptLines(lines) {
+  return lines.map(s => '<div class="r22-line">'+esc(s)+'</div>').join("");
+}
+function prepareSummary(rows) {
+  let paper = document.getElementById("r22-paper");
+  if (!paper) {
+    paper = document.createElement("section");
+    paper.id="r22-paper";
+    document.body.append(paper);
+  }
+  if (!rows.length) { paper.replaceChildren(); return; }
+  const row = (name, n, material, work, subtotal) =>
+    '<tr><td>'+esc(name)+'</td><td>'+esc(n)+'</td><td>'+fmt(material)+'</td><td>'+fmt(work)+'</td><td>'+fmt(subtotal)+'</td></tr>';
+  function expanded(rates, items, count) {
+    return items.map(([q,m,w],i)=>q ? row(rates[i][0], decimal(Number((q*count).toFixed(1)))+" "+rates[i][1],
+        Math.round(q*m)*count, Math.round(q*w)*count, itemCost([q,m,w])*count) : "").join("");
+  }
+  paper.innerHTML = '<h2>Ровно 22° · Новосибирск</h2><p>Предварительная смета</p>'+
+    '<table><thead><tr><th>Оборудование и работы</th><th>Объём</th><th>Техника и материалы</th><th>Работа</th><th>Сумма</th></tr></thead><tbody>'+
+    rows.map(x=>{
+      const model = find(x.id), price=model.price*x.qty;
+      return row(model.name+(model.out?" / "+model.out:""),x.qty+" шт.",price,0,price) +
+        (isDetailed(x) ? expanded(fittingRates,pricedRows(fittingRates,x.vols),x.qty) :
+          x.k === 2 ? "" : row(variant(x),x.qty+" шт.",0,amount(x)-price,amount(x)-price));
+    }).join("")+expanded(callRates,pricedRows(callRates,orderVolumes(rows)),1)+
+    '</tbody></table><h3>Итого от '+fmt(fullAmount(rows))+'</h3><p>Сумму уточним после замера. Учитываются только перечисленные позиции. '+
+    (rows.some(isDetailed)?"Крепление наружного блока, электропитание и допуск на фасад согласуем отдельно. ":"")+
+    '</p><p>+7 906 994-16-08 · rovno22c@yandex.ru · rovno22.ru</p>';
+}
+function mountDetailed() {
+  const div=document.createElement("div");
+  div.id="r22-detail";
+  div.hidden=true;
+  div.innerHTML='<p>Укажите объёмы на одну систему. Считаем всю трассу с первого метра. Стандартный монтаж не добавляется.</p>'+
+    '<h3>Работы и материалы</h3>'+detailFields(fittingRates,"fit",defaultVolumes(fittingRates))+
+    '<h3>Один раз на заказ</h3>'+detailFields(callRates,"calls",orderVolumes(cart))+
+    '<p class="note">Монтаж наружного блока, электропитание и допуск на фасад уточним после осмотра. Считаем только выбранные работы.</p>'+
+    '<p class="r22-error" role="alert" hidden></p>';
+  $("#route").after(div);
+  $("#mode").add(new Option(modes[4],"4"));
+  return div;
+}
+function cartCharges() {
+  if (!cart.some(isDetailed)) return "";
+  return '<section id="r22-calls"><h3>Один раз на заказ · '+fmt(orderCharge(cart))+'</h3>'+
+    detailFields(callRates,"cartCalls",orderVolumes(cart))+
+    '<p>Уточним монтаж наружного блока, электропитание и допуск на фасад после осмотра.</p></section>';
+}
+if ($("#estimate") || $("#cart")) {
+  const style=document.createElement("style");
+  style.textContent=`
+#r22-detail h3,#r22-calls h3{font:700 18px/1.3 Golos,Arial,sans-serif;margin:20px 0 6px;color:#123455}
+#r22-detail p,#r22-calls p{line-height:1.45;margin:12px 0}
+#r22-detail .r22-field,#r22-calls .r22-field{margin:0;padding:12px 0;display:flex;gap:8px;align-items:center;justify-content:space-between;line-height:1.35;border-bottom:1px solid #c9d9e4;font-weight:500}
+.r22-field small{display:block;font-size:14px;line-height:1.4;color:#41566a;margin-top:3px;font-weight:400}
+.r22-unit{display:flex;align-items:center;flex:none;gap:5px}
+.r22-unit input[type=number]{font:inherit;width:78px;min-height:44px;padding:6px;margin:0;text-align:right;background:white;color:#142d48;border:1px solid #859aaa;border-radius:8px}
+.r22-unit input[type=checkbox]{width:24px;height:24px;min-height:0;margin:0;accent-color:#075ac2}
+.r22-error{color:#972305;font-weight:bold}
+.r22-line{font-size:14px;line-height:1.45;color:#355068;margin:4px 0;overflow-wrap:anywhere}
+#r22-calls{padding:2px 18px 12px;background:#eff6fc;border-radius:10px;margin:16px 0}
+#r22-paper{display:none}
+@media print{
+body:has(#r22-paper:not(:empty)) > :not(#r22-paper){display:none!important}
+body #r22-paper:not(:empty){display:block!important;font:10pt/1.45 Arial,sans-serif;color:#122c46}
+#r22-paper h2{font:700 20pt/1.2 Arial,sans-serif;color:#034ec3;margin:0}
+#r22-paper table{border-collapse:collapse;width:100%;min-width:0;table-layout:auto;font:inherit}
+#r22-paper th,#r22-paper td{padding:6pt 3pt;border-bottom:1px solid #bfcee0;text-align:right;white-space:nowrap}
+#r22-paper th{white-space:normal}#r22-paper tr{break-inside:avoid}
+#r22-paper :is(td,th):first-child{text-align:left;white-space:normal;overflow-wrap:anywhere}
+#r22-paper h3{text-align:right;font-size:15pt}
+}`;
+  document.head.append(style);
+}
+
+const keyOf = (x) => isDetailed(x)
+  ? [x.id,4, ...x.vols.map(n => Math.round(n*10))].join("-")
+  : [x.id, x.k, x.k < 2 ? x.len : 3].join("-");
+
 function loadCart() {
   const lines = new Map();
   for (const x of read("cart")) {
@@ -54,19 +201,24 @@ function loadCart() {
       x.len < 1 ||
       x.len > 12 ||
       x.k < 0 ||
-      x.k > 3
+      x.k > 4 ||
+      (isDetailed(x) && (!validVolumes(fittingRates,x.vols) || !validVolumes(callRates,x.calls)))
     )
       continue;
     const key = keyOf(x),
       old = lines.get(key);
     // Preserve totals when merging identical lines from older carts.
-    if (old) old.qty = Math.min(100, old.qty + x.qty);
+    if (old) {
+      old.qty = Math.min(100, old.qty + x.qty);
+      if (isDetailed(x)) old.calls = orderVolumes([old,x]);
+    }
     else
       lines.set(key, {
         id: x.id,
         k: x.k,
         len: x.k < 2 ? x.len : 3,
         qty: x.qty,
+        ...(isDetailed(x) ? {vols:x.vols, calls:x.calls} : {}),
       });
   }
   return [...lines.values()];
@@ -174,13 +326,32 @@ function showSelection() {
 }
 function amount(x) {
   const m = find(x.id);
-  return x.qty * (m.price + m.prices[x.k][x.len - 1]);
+  const rate = isDetailed(x) ? breakdownCost(pricedRows(fittingRates,x.vols)) : m.prices[x.k][x.len - 1];
+  return x.qty * (m.price + rate);
 }
 function variant(x) {
   return modes[x.k] + (x.k < 2 ? " · " + x.len + " м" : "");
 }
 function message(rows) {
-  const total = rows.reduce((s, x) => s + amount(x), 0);
+  const total = fullAmount(rows);
+  if (rows.some(isDetailed)) {
+    const items = rows.map(x=>keyOf(x)+"-"+x.qty).join(",");
+    const code = "R22D1:" + items + "/" + orderVolumes(rows).join("-") + "=" + total;
+    return [
+      "Здравствуйте! Прошу проверить смету и согласовать объём работ.",
+      ...rows.flatMap(x=>{
+        const m = find(x.id);
+        return [
+          m.name + (m.out ? " / "+m.out : "") + " × " + x.qty + " · " + fmt(m.price*x.qty),
+          variant(x) + " · " + fmt(amount(x)-m.price*x.qty), ...breakdownLines(x)
+        ];
+      }),
+      ...issueDetails(rows),
+      "Итого от " + fmt(total),
+      "Монтаж наружного блока, электропитание и допуск на фасад нужно уточнить.",
+      code
+    ].join("\n");
+  }
   return [
     "Здравствуйте! Прошу подтвердить наличие и стоимость.",
     ...rows.map((x) => {
@@ -204,6 +375,7 @@ const baseLinks = [
   ...document.querySelectorAll('a.sms,a[href^="mailto:"]'),
 ].map((a) => [a, a.getAttribute("href")]);
 function channels(rows) {
+  prepareSummary(rows);
   const msg = rows.length ? message(rows) : "";
   for (const [a, href] of baseLinks)
     a.href = msg ? (a.classList.contains("sms") ? sms(msg) : email(msg)) : href;
@@ -251,7 +423,8 @@ function draw() {
           esc(m.name) +
           "</a><small>" +
           variant(x) +
-          '</small></div><div class="qty"><button aria-label="Уменьшить количество" data-minus="' +
+          '</small>' + receiptLines(breakdownLines(x)) +
+          '</div><div class="qty"><button aria-label="Уменьшить количество" data-minus="' +
           key +
           '" ' +
           (x.qty === 1 ? "disabled" : "") +
@@ -270,8 +443,14 @@ function draw() {
       })
       .join("") +
     (cart.length
-      ? '<h2 aria-live="polite">Итого от ' + fmt(sum) + "</h2>"
+      ? cartCharges() + '<h2 aria-live="polite">Итого от ' + fmt(sum+orderCharge(cart)) + '</h2><button type="button" data-print>Распечатать смету / PDF</button>'
       : '<p>Корзина пуста. <a href="/catalog/">Выбрать кондиционер</a></p>');
+  for (const input of document.querySelectorAll('[data-volume="cartCalls"]')) {
+    input.onchange = () => {
+      const i = Number(input.dataset.index), value = Number(input.checked);
+      mutate(rows => { for (const x of rows) if (isDetailed(x)) x.calls[i]=value; });
+    };
+  }
   $("#checkout").hidden = !cart.length;
   channels(cart);
 }
@@ -441,22 +620,58 @@ if ($("#search")) {
 }
 if ($("#estimate")) {
   const m = find($("#estimate").dataset.id);
+  const panel = mountDetailed(), labor = $("#labor"), label = labor.parentNode.firstChild, normalLabel=label.textContent;
+  const baseNote = $("#estimate > p.note"), noteText = baseNote.textContent;
+  const chooseDetail = document.createElement("button");
+  chooseDetail.type = "button";
+  chooseDetail.textContent = "Рассчитать по работам и материалам";
+  chooseDetail.setAttribute("aria-controls", panel.id);
+  $("#route").after(chooseDetail);
+  chooseDetail.onclick = () => {
+    $("#mode").selectedIndex = 4;
+    calc();
+    $("#mode").focus();
+  };
+  if (new URLSearchParams(location.search).get("smeta") === "1") $("#mode").selectedIndex = 4;
   function calc() {
     const k = $("#mode").selectedIndex,
-      len = k < 2 ? $("#len").selectedIndex + 1 : 3,
-      c = m.prices[k][len - 1];
-    $("#route").hidden = k > 1;
-    $("#labor").textContent = fmt(c);
-    $("#sum").textContent = fmt(m.price + c);
+      len = k < 2 ? $("#len").selectedIndex + 1 : 3;
     const row = { id: m.id, k, len, qty: 1 };
+    $("#route").hidden = k > 1;
+    const custom = isDetailed(row);
+    panel.hidden = !custom;
+    chooseDetail.hidden = custom;
+    label.textContent = custom ? "Работы и материалы " : normalLabel;
+    baseNote.textContent = custom ? "Предварительная сумма для одной системы. При добавлении нескольких систем доставку и альпиниста можно изменить в корзине." : noteText;
+    const error = panel.querySelector(".r22-error");
+    if (custom) {
+      row.vols = readVolumes(panel,"fit");
+      row.calls = readVolumes(panel,"calls");
+    }
+    const invalid = custom && (!validVolumes(fittingRates,row.vols) ||
+      !validVolumes(callRates,row.calls) || panel.querySelector("input:invalid"));
+    error.hidden = !invalid;
+    $("#add").disabled = !!invalid;
+    $("#estimate [data-print]").disabled = !!invalid;
+    if (invalid) {
+      error.textContent = "Проверьте объёмы. Для длины укажите от 0 до 100 м с шагом 0,1 м, для сифонов от 0 до 10 шт.";
+      labor.textContent = $("#sum").textContent = "—";
+      channels([]);
+      return null;
+    }
+    const sum = fullAmount([row]);
+    labor.textContent = fmt(sum - m.price);
+    $("#sum").textContent = fmt(sum);
     channels([row]);
     return row;
   }
+  panel.addEventListener("input", calc);
   $("#mode").onchange = $("#len").onchange = calc;
   calc();
   window.addEventListener("pageshow", calc);
   $("#add").onclick = async () => {
     const x = calc();
+    if (!x) return;
     $("#add").disabled = true;
     try {
       if (
@@ -473,6 +688,10 @@ if ($("#estimate")) {
             $("#added").textContent =
               "Достигнут предел количества. Уточните наличие у мастера.";
             return false;
+          }
+          if (isDetailed(x)) {
+            x.calls=orderVolumes([...rows,x]);
+            for (const line of rows) if (isDetailed(line)) line.calls=x.calls.slice();
           }
           old ? old.qty++ : rows.push(x);
         })
